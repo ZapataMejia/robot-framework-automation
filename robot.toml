@@ -1,0 +1,12 @@
+# Robot Framework project configuration
+# https://robotframework.org/robotframework/latest/RobotFrameworkUserGuide.html
+
+[default]
+output-dir = "results"
+log-level = "INFO"
+include-tags = []
+exclude-tags = ["wip"]
+
+[default.variables]
+BROWSER = "chromium"
+HEADLESS = "true"

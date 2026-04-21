@@ -1,0 +1,127 @@
+name: Robot Framework CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  api-tests:
+    name: API tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run API tests
+        run: robot --outputdir results/api --include api tests/api/
+
+      - name: Upload API results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-results-py${{ matrix.python }}
+          path: results/api/
+
+  web-tests:
+    name: Web tests (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    env:
+      BROWSER: ${{ matrix.browser }}
+      HEADLESS: "true"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Set up Node.js 20 (required by Browser Library)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Initialise Browser Library (Playwright)
+        run: rfbrowser init
+
+      - name: Run web tests
+        run: robot --outputdir results/web-${{ matrix.browser }} --include web tests/web/
+
+      - name: Upload web results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-results-${{ matrix.browser }}
+          path: results/web-${{ matrix.browser }}/
+
+  data-driven-tests:
+    name: Data-driven tests
+    runs-on: ubuntu-latest
+    needs: [api-tests]
+    env:
+      BROWSER: chromium
+      HEADLESS: "true"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Initialise Browser Library
+        run: rfbrowser init
+
+      - name: Run data-driven suite
+        run: robot --outputdir results/data-driven tests/data_driven/
+
+      - name: Upload data-driven results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: data-driven-results
+          path: results/data-driven/
+
+  lint:
+    name: Lint Python libraries
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install ruff
+      - run: ruff check libraries/
